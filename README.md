@@ -44,83 +44,84 @@ normal order flow.
 **Prerequisites:** Python 3.12+, Docker, `uv`, `pip`
 
 1. Clone the repo
-```bash
-   git clone https://github.com/blacknightadmin/blacknight-admin.git
-   cd blacknight-admin
-```
+   ```bash
+      git clone https://github.com/blacknightadmin/blacknight-admin.git
+      cd blacknight-admin
+   ```
 
 2. Create a virtual environment and activate it
-```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
-```
+   ```bash
+      python3 -m venv .venv
+      source .venv/bin/activate
+   ```
 
 3. Install dependencies
-```bash
-   pip install -r requirements.txt
-```
+   ```bash
+      pip install -r requirements.txt
+   ```
 
-4. Start Postgres and pgAdmin
-```bash
-   docker compose up -d
-```
+4. Start Postgres and Redis
+   ```bash
+      docker compose up -d db redis
+   ```
 
-5. Open `127.0.0.1:8080` and log in with the `PGADMIN_DEFAULT_EMAIL` /
-   `PGADMIN_DEFAULT_PASSWORD` values from `docker-compose.yml`.
+5. Find the name of the postgres container
+   ```bash
+      docker compose ps 
+   ```
 
-6. Register the Postgres server in pgAdmin:
-   - Right-click **Servers** → **Register** → **Server**
-   - **General** tab → Name: `db`
-   - **Connection** tab → Host: `db`, Username: `postgres`, Password:
-     `POSTGRES_PASSWORD` from `docker-compose.yml`
+6. Run psql command inside postgres container
+   ```bash
+      docker exec -it blacknight-db-1 psql -U postgres
+   ```
 
-7. Create a dedicated app user:
-   - Expand **Servers** dropdown
-   - Right-click **db** → **Login/Group Roles** → **Create** → **Login/Group Role**
-   - **General** tab → Name: `blacknight`
-   - **Definition** tab → Password: your choice
-   - **Privileges** tab → check **Can login?** and **Inherit rights from
-     the parent roles?**
-   - Save
+7. Create a dedicated app user inside psql shell
+   ```psql
+      CREATE ROLE <db-user> WITH LOGIN PASSWORD '<db-password>' CREATEDB;
+   ```
 
-8. Create the app database:
-   - Expand **db** dropdown
-   - Right-click **Databases** → **Create** → **Database**
-   - Name: `blacknight`, Owner: `postgres`
-   - Save
+8. Create the app database
+   ```psql
+      CREATE DATABASE <db-name> OWNER <db-user>;
+   ```
 
-9. Grant the app user access:
-   - Navigate to **Databases → blacknight → Schemas → public**
-   - Right-click → **Properties** → **Security** tab
-   - Click + in the **Privileges** tab
-   - Add the `blacknight` role as grantee, check **ALL**, Save
+9. Grant the app user access
+   ```psql
+      GRANT ALL PRIVILEGES ON DATABASE <db-name> TO <db-user>;
+   ```
 
-10. Create `.env` in the project root:
-```env
-   DATABASE_URL=postgresql+psycopg2://blacknight:<your_password>@localhost:5433/blacknight
-   ADMIN_USERNAME=<your_choice>
-   ADMIN_PASSWORD=<your_choice>
-   SECRET_KEY=<your_choice>
-   SESSION_COOKIE_AGE=300  # seconds before re-login is required
-   REDIS_URL=redis://localhost:6379
-   RATE_LIMIT_VALUE="5/minute"
-```
+10. Exit psql shell
+   ```psql
+      \q
+   ```
 
-11. Run migrations
-    ```bash
+11. Create `.env` in the project root:
+   ```env
+      DATABASE_URL=postgresql+psycopg2://<db-user>:<db-password>@localhost:5433/<db-name>
+      ADMIN_USERNAME=<your_choice>
+      ADMIN_PASSWORD=<your_choice>
+      SECRET_KEY=<your_choice>
+      SESSION_COOKIE_AGE=300  # seconds before re-login is required
+      REDIS_URL=redis://localhost:6379
+      RATE_LIMIT_VALUE="5/minute"
+   ```
+
+12. Run migrations
+   ```bash
     alembic upgrade head
-    ```
+   ```
 
-12. Create admin user
-    ```bash
+13. Create admin user
+   ```bash
     python seed_admin.py
-    ```
+   ```
 
-13. Run tests *(optional)*
-    ```bash
+14. Run tests *(optional)*
+   ```bash
     pytest test/
+   ```
 
-14. Run the app
-```bash
-    uv run fastapi dev
-```
+15. Run the app
+   ```bash
+      uv run fastapi dev
+   ```
