@@ -1,11 +1,17 @@
 services:
+  web:
+    image: blacknight:v1
+    restart: always
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./.env:/src/.env
   db:
     image: postgres:16
     restart: always
     environment: 
       POSTGRES_PASSWORD: example!
-    ports:
-      - "5433:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
   admin:
@@ -21,8 +27,6 @@ services:
   redis:
     image: redis:7.4
     restart: always
-    ports:
-      - "6379:6379"
     volumes:
       - redis-data:/data
     environment: 

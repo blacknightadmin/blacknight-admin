@@ -41,7 +41,7 @@ normal order flow.
 
 ## Setting up locally
 
-**Prerequisites:** Python 3.12+, Docker, `uv`, `pip`
+**Prerequisites:** Python 3.12+, Docker, `pip`
 
 1. Clone the repo
    ```bash
@@ -49,79 +49,70 @@ normal order flow.
       cd blacknight-admin
    ```
 
-2. Create a virtual environment and activate it
+2. Start Postgres and Redis 
    ```bash
-      python3 -m venv .venv
-      source .venv/bin/activate
+      docker compose up -d db redis 
    ```
 
-3. Install dependencies
+4. Open a psql shell inside the Postgres container
    ```bash
-      pip install -r requirements.txt
+      docker compose exec -it db psql -U postgres
    ```
 
-4. Start Postgres and Redis
-   ```bash
-      docker compose up -d db redis
-   ```
-
-5. Find the name of the postgres container
-   ```bash
-      docker compose ps 
-   ```
-
-6. Run psql command inside postgres container
-   ```bash
-      docker exec -it blacknight-db-1 psql -U postgres
-   ```
-
-7. Create a dedicated app user inside psql shell
+5. Create a dedicated app user inside psql shell
    ```psql
       CREATE ROLE <db-user> WITH LOGIN PASSWORD '<db-password>' CREATEDB;
    ```
 
-8. Create the app database
+6. Create the app database
    ```psql
       CREATE DATABASE <db-name> OWNER <db-user>;
    ```
 
-9. Grant the app user access
+7. Grant the app user access
    ```psql
       GRANT ALL PRIVILEGES ON DATABASE <db-name> TO <db-user>;
    ```
 
-10. Exit psql shell
+8. Exit psql shell
    ```psql
       \q
    ```
 
-11. Create `.env` in the project root:
+   > Use the same `<db-user>`, `<db-password>`, and `<db-name>`
+   > values throughout steps 4–8 and in `.env` below.
+
+9. Create `.env` in the project root:
    ```env
-      DATABASE_URL=postgresql+psycopg2://<db-user>:<db-password>@localhost:5433/<db-name>
+      DATABASE_URL=postgresql+psycopg2://<db-user>:<db-password>@db:5432/<db-name>
       ADMIN_USERNAME=<your_choice>
       ADMIN_PASSWORD=<your_choice>
       SECRET_KEY=<your_choice>
       SESSION_COOKIE_AGE=300  # seconds before re-login is required
-      REDIS_URL=redis://localhost:6379
+      REDIS_URL=redis://redis:6379
       RATE_LIMIT_VALUE="5/minute"
    ```
-
-12. Run migrations
+10. Build and start web app
    ```bash
-    alembic upgrade head
+      docker compose up -d web
    ```
 
-13. Create admin user
+11. Run migrations
    ```bash
-    python seed_admin.py
+    docker compose exec web alembic upgrade head
    ```
 
-14. Run tests *(optional)*
+12. Create admin user
    ```bash
+    docker compose exec web python seed_admin.py
+   ```
+
+13. *(optional)* Run tests locally 
+   ```bash
+    python3 -m venv .venv
+    source .venv/bin/activate
+    pip install -r requirements.txt
     pytest test/
    ```
 
-15. Run the app
-   ```bash
-      uv run fastapi dev
-   ```
+14. Open `localhost:8000` in your web browser
