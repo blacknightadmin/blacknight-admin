@@ -15,6 +15,7 @@ on:
 
 jobs:
   Deploy-Production:
+    if: github.repository == 'blacknightadmin/blacknight-admin'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
