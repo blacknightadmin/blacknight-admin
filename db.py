@@ -1,14 +1,13 @@
 import enum
 import os
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Optional, List
 
 from dotenv import load_dotenv
 from sqlalchemy import (
-    CheckConstraint,
     DECIMAL,
+    CheckConstraint,
     DateTime,
     Enum,
     ForeignKey,
@@ -65,9 +64,9 @@ class Supplier(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(128))
     platform: Mapped[enum.Enum] = mapped_column(Enum(Platform))
-    contact_info: Mapped[Optional[str]]
+    contact_info: Mapped[str | None]
 
-    products: Mapped[List["Product"]] = relationship(back_populates="supplier")
+    products: Mapped[list["Product"]] = relationship(back_populates="supplier")
 
     def __str__(self):
         return self.name
@@ -108,25 +107,23 @@ class Order(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(True), default=lambda: datetime.now(timezone.utc)
+        DateTime(True), default=lambda: datetime.now(UTC)
     )
-    delivered_at: Mapped[Optional[datetime]] = mapped_column(
-        DateTime(True), nullable=True
-    )
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(True), nullable=True)
     status: Mapped[enum.Enum] = mapped_column(Enum(OrderStatus))
     payment_status: Mapped[enum.Enum] = mapped_column(Enum(PaymentStatus))
 
-    order_items: Mapped[List["OrderItem"]] = relationship(
+    order_items: Mapped[list["OrderItem"]] = relationship(
         lazy="selectin", back_populates="order"
     )
-    customer_contact: Mapped[Optional[str]]
+    customer_contact: Mapped[str | None]
 
     __table_args__ = (
         CheckConstraint("delivered_at > created_at", "ch_delivered_at_gt_created_at"),
     )
 
     def __str__(self):
-        return f"Order #{str(self.id)}"
+        return f"Order #{self.id!s}"
 
 
 class OrderItem(Base):

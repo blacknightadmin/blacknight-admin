@@ -1,8 +1,9 @@
 from datetime import date
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .conf_timeseries import ReportConf, REPORT_OPTIONS
+from .conf_timeseries import REPORT_OPTIONS, ReportConf
 
 
 class TimeSeriesReportBase:

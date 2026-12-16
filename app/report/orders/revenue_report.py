@@ -1,9 +1,8 @@
-from datetime import date
-
 from sqlalchemy import DateTime, func, select
 from sqlalchemy.orm import Session
 
 from db import Order, OrderItem, PaymentStatus
+
 from .conf_timeseries import ReportConf
 from .time_series_base import TimeSeriesReportBase
 

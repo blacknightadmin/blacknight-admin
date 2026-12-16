@@ -1,8 +1,9 @@
-from datetime import datetime, timezone, timedelta
-from sqlalchemy import cast, select, String
+from datetime import UTC, datetime, timedelta
 
-from db import Order, OrderItem, Product, Supplier
+from sqlalchemy import String, cast, select
+
 import db
+from db import Order, OrderItem, Product, Supplier
 
 
 def _exec(stmt, scalar=False, scalars_all=False):
@@ -36,7 +37,7 @@ def get_orderitems_by_order_id(order_id):
 
 
 def get_returnable_items():
-    cutoff = lambda: datetime.now(timezone.utc) - timedelta(days=14)
+    cutoff = lambda: datetime.now(UTC) - timedelta(days=14)
     stmt = (
         select(OrderItem)
         .join(OrderItem.order)
@@ -49,7 +50,7 @@ def get_returnable_items():
 
 
 def can_return_item(order_item: OrderItem):
-    cutoff = datetime.now(timezone.utc) - timedelta(days=14)
+    cutoff = datetime.now(UTC) - timedelta(days=14)
     within_cutoff = order_item.order.delivered_at >= cutoff
     return within_cutoff
 
@@ -81,7 +82,7 @@ def increment_products_in_order(order):
 
 
 def set_delivered_at(order: Order):
-    order.delivered_at = datetime.now(timezone.utc)
+    order.delivered_at = datetime.now(UTC)
 
 
 def check_stock_count(order_id: int):
@@ -96,9 +97,8 @@ def check_stock_count(order_id: int):
 
 def return_order_item(item_id: int, quantity_returned: int):
     SessionLocal = db.get_session_factory()
-    with SessionLocal() as session:
-        with session.begin():
-            order_item = session.scalar(select(OrderItem).filter_by(id=item_id))
-            prev_quantity_returned = order_item.quantity_returned
-            order_item.product.stock_count += quantity_returned - prev_quantity_returned
-            order_item.quantity_returned = quantity_returned
+    with SessionLocal() as session, session.begin():
+        order_item = session.scalar(select(OrderItem).filter_by(id=item_id))
+        prev_quantity_returned = order_item.quantity_returned
+        order_item.product.stock_count += quantity_returned - prev_quantity_returned
+        order_item.quantity_returned = quantity_returned

@@ -1,9 +1,9 @@
 from collections import namedtuple
 
 from .queries import (
+    check_stock_count,
     decrement_products_in_order,
     increment_products_in_order,
-    check_stock_count,
     set_delivered_at,
 )
 

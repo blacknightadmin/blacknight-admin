@@ -1,24 +1,23 @@
-import os
-import pytest
-
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqladmin import Admin
 from sqlalchemy import create_engine, select
-from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy.orm import Session, sessionmaker
 from testcontainers.community.postgres import PostgresContainer
 
 from app.admin import OrderAdmin, OrderItemAdmin, ReturnOrderItemAdin
 from db import (
     Base,
-    Product,
     Order,
     OrderItem,
+    OrderStatus,
     PaymentStatus,
     Platform,
-    OrderStatus,
+    Product,
     Supplier,
 )
 
@@ -140,7 +139,7 @@ def returnable_order_item():
     )
     item = OrderItem(count=3, price=Decimal(140000), product=product)
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     created, delivered = now - timedelta(days=14), now - timedelta(days=10)
     order = Order(
         status=OrderStatus.Delivered,
@@ -469,9 +468,9 @@ def test_stock_count_computed_correctly_on_repeated_returns(
 ):
     with session_factory() as session:
         supplier, product, order, item = returnable_order_item
-        assert (
-            item.count >= 2
-        ), "Ensure order item count is at least 2 in returnable_order_item"
+        assert item.count >= 2, (
+            "Ensure order item count is at least 2 in returnable_order_item"
+        )
 
         session.add_all([supplier, product, order, item])
         session.commit()

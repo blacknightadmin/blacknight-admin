@@ -9,19 +9,19 @@ from sqladmin import Admin
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.requests import Request
 
+import db
 from app.admin import (
     InventoryReport,
     OrderAdmin,
     OrderItemAdmin,
     OrderReport,
     ProductAdmin,
+    ReturnOrderItemAdin,
     SupplierAdmin,
     UserAdmin,
-    ReturnOrderItemAdin,
 )
 from app.auth import AdminAuth
 from login_rate_limit import configure_rate_limited_login_route
-import db
 
 load_dotenv()
 

@@ -1,8 +1,8 @@
 from wtforms import (
-    Form,
-    SelectField,
-    IntegerField,
     DecimalField,
+    Form,
+    IntegerField,
+    SelectField,
     ValidationError,
 )
 from wtforms.validators import InputRequired

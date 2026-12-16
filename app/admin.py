@@ -1,32 +1,36 @@
-from sqlalchemy import func, select, update
-from sqladmin import BaseView, ModelView, expose, Flash
+import typing
+
+from sqladmin import BaseView, Flash, ModelView, expose
+from sqlalchemy import select, update
 from starlette import status
 from starlette.exceptions import HTTPException
 from starlette.responses import RedirectResponse
 
+import db
 from db import Order, OrderItem, Product, Supplier, User
+
+from .exceptions import InvalidOrderOperation, InvalidOrderTransition
 from .filters import (
     FilterOrderItemsByOrder,
     FilterProductBySupplier,
     FilterSupplierByPlatform,
-    PaymentStatusFilter,
     OrderStatusFilter,
+    PaymentStatusFilter,
 )
 from .forms import CustomOrderItemForm, ReturnOrderItemForm
+from .order_state_machine import ORDER_STATE_MACHINE, do_action, do_check
 from .queries import (
+    can_return_item,
+    get_order_choices,
+    get_order_status_by_id,
     get_orderitem_by_id,
     get_orderitems_by_order_id,
     get_product_choices,
-    get_order_choices,
-    get_order_status_by_id,
     get_returnable_items,
     return_order_item,
-    can_return_item,
 )
-from .order_state_machine import ORDER_STATE_MACHINE, do_check, do_action
 from .report.inventory import report as inventory_report
 from .report.orders import report as order_report
-import db
 
 DATE_FORMAT_STRING = "%Y-%m-%d %H:%M:%S"
 
@@ -39,33 +43,42 @@ def date_formatter(model, attr, request):
 
 
 class UserAdmin(ModelView, model=User):
-    column_list = [User.id, User.username]
+    column_list: typing.ClassVar = [User.id, User.username]
     can_create = False
     can_edit = False
     can_delete = False
 
 
 class SupplierAdmin(ModelView, model=Supplier):
-    column_list = [Supplier.id, Supplier.name, Supplier.platform, Supplier.contact_info]
-    column_details_list = [
+    column_list: typing.ClassVar = [
+        Supplier.id,
+        Supplier.name,
+        Supplier.platform,
+        Supplier.contact_info,
+    ]
+    column_details_list: typing.ClassVar = [
         Supplier.name,
         Supplier.platform,
         Supplier.contact_info,
         Supplier.products,
     ]
-    form_excluded_columns = [Supplier.products]
+    form_excluded_columns: typing.ClassVar = [Supplier.products]
     category = "inventory"
     category_icon = "fa-regular fa-rectangle-list"
 
-    column_filters = [FilterSupplierByPlatform()]
-    column_searchable_list = [Supplier.name]
+    column_filters: typing.ClassVar = [FilterSupplierByPlatform()]
+    column_searchable_list: typing.ClassVar = [Supplier.name]
 
     can_import = True
-    column_import_list = [Supplier.name, Supplier.platform, Supplier.contact_info]
+    column_import_list: typing.ClassVar = [
+        Supplier.name,
+        Supplier.platform,
+        Supplier.contact_info,
+    ]
 
 
 class ProductAdmin(ModelView, model=Product):
-    column_list = [
+    column_list: typing.ClassVar = [
         Product.id,
         Product.name,
         Product.price,
@@ -75,11 +88,11 @@ class ProductAdmin(ModelView, model=Product):
     category = "inventory"
     category_icon = "fa-regular fa-rectangle-list"
 
-    column_filters = [FilterProductBySupplier()]
-    column_searchable_list = [Product.name]
+    column_filters: typing.ClassVar = [FilterProductBySupplier()]
+    column_searchable_list: typing.ClassVar = [Product.name]
 
     can_import = True
-    column_import_list = [
+    column_import_list: typing.ClassVar = [
         Product.name,
         Product.price,
         Product.stock_count,
@@ -92,24 +105,34 @@ class OrderAdmin(ModelView, model=Order):
     edit_template = "sqladmin/custom_order_edit.html"
     create_template = "sqladmin/custom_order_create.html"
     # can_delete = False
-    column_list = ["id", "status", "payment_status", "created_at", "customer_contact"]
-    column_details_exclude_list = [Order.order_items]
+    column_list: typing.ClassVar = [
+        "id",
+        "status",
+        "payment_status",
+        "created_at",
+        "customer_contact",
+    ]
+    column_details_exclude_list: typing.ClassVar = [Order.order_items]
 
-    column_formatters = {
+    column_formatters: typing.ClassVar = {
         Order.id: lambda m, a: f"Order #{m.id}",
         Order.created_at: date_formatter,
         Order.customer_contact: lambda m, a: (
             "" if m.customer_contact is None else m.customer_contact
         ),
     }
-    column_formatters_detail = {
+    column_formatters_detail: typing.ClassVar = {
         Order.created_at: date_formatter,
         Order.delivered_at: date_formatter,
     }
 
-    form_excluded_columns = [Order.order_items, Order.created_at, Order.delivered_at]
+    form_excluded_columns: typing.ClassVar = [
+        Order.order_items,
+        Order.created_at,
+        Order.delivered_at,
+    ]
 
-    column_filters = [PaymentStatusFilter(), OrderStatusFilter()]
+    column_filters: typing.ClassVar = [PaymentStatusFilter(), OrderStatusFilter()]
 
     category = "orders"
     category_icon = "fa-solid fa-cart-shopping"
@@ -153,51 +176,50 @@ class OrderAdmin(ModelView, model=Order):
 
     async def update_model(self, request, pk, data):
         SessionLocal = db.get_session_factory()
-        with SessionLocal() as session:
-            with session.begin():
-                model = session.execute(
-                    select(Order).filter_by(id=pk)
-                ).scalar_one_or_none()
-                if model is None:
-                    raise HTTPException(status.HTTP_404_NOT_FOUND)
+        with SessionLocal() as session, session.begin():
+            model = session.execute(select(Order).filter_by(id=pk)).scalar_one_or_none()
+            if model is None:
+                raise HTTPException(status.HTTP_404_NOT_FOUND)
 
-                from_status = model.status.name
-                to_status = data["status"]
-                status_change = from_status != to_status
+            from_status = model.status.name
+            to_status = data["status"]
+            status_change = from_status != to_status
 
-                # status_change allowed ?
-                if status_change and not do_check(from_status, to_status, pk):
-                    err_msg = f"Can't move {model} from {from_status} to {to_status}, possibly due to products with low stock count."
-                    raise Exception(err_msg)
+            # status_change allowed ?
+            if status_change and not do_check(from_status, to_status, pk):
+                err_msg = f"Can't move {model} from {from_status} to {to_status}, possibly due to products with low stock count."
+                raise InvalidOrderTransition(err_msg)
 
-                session.execute(update(Order).values(data).where(Order.id == pk))
+            session.execute(update(Order).values(data).where(Order.id == pk))
 
-                # do status change action
-                if status_change:
-                    do_action(from_status, to_status, model)
-                return model
+            # do status change action
+            if status_change:
+                do_action(from_status, to_status, model)
+            return model
 
     async def on_model_change(self, data, model, is_created, request):
         if is_created and data["status"] != "Pending":
-            raise Exception("Newly created orders must have Pending status")
+            raise InvalidOrderOperation("Newly created orders must have Pending status")
         return await super().on_model_change(data, model, is_created, request)
 
     async def on_model_delete(self, model, request):
         if model.status.name != "Pending" or len(model.order_items) > 0:
-            raise Exception("Only pending orders with no items can be deleted!")
+            raise InvalidOrderOperation(
+                "Only pending orders with no items can be deleted!"
+            )
 
 
 class OrderItemAdmin(ModelView, model=OrderItem):
     create_template = "sqladmin/custom_order_item_create.html"
-    column_list = [
+    column_list: typing.ClassVar = [
         OrderItem.product,
         OrderItem.order_id,
         OrderItem.count,
         OrderItem.order,
     ]
 
-    column_filters = [FilterOrderItemsByOrder()]
-    column_searchable_list = [OrderItem.product]
+    column_filters: typing.ClassVar = [FilterOrderItemsByOrder()]
+    column_searchable_list: typing.ClassVar = [OrderItem.product]
 
     category = "orders"
     category_icon = "fa-solid fa-cart-shopping"
@@ -217,18 +239,18 @@ class OrderItemAdmin(ModelView, model=OrderItem):
     async def on_model_change(self, data, model, is_created, request):
         if model.order:
             order_status = model.order.status.name
-            msg = f"Only items from pending orders can be modified"
+            msg = "Only items from pending orders can be modified"
         else:
             order_status = get_order_status_by_id(data["order_id"]).name
             msg = "Items can only be added to pending orders"
         if order_status != "Pending":
-            raise Exception(msg)
+            raise InvalidOrderOperation(msg)
 
         return await super().on_model_change(data, model, is_created, request)
 
     async def on_model_delete(self, model, request):
         if model.order.status.name != "Pending":
-            raise Exception("Only items in pending orders can be deleted!")
+            raise InvalidOrderOperation("Only items in pending orders can be deleted!")
 
     def search_query(self, stmt, term):
         return stmt.join(OrderItem.product).filter(Product.name.like(f"%{term}%"))
