@@ -1,5 +1,6 @@
 from collections import namedtuple
-from sqlalchemy import values, column, String, select, func
+
+from sqlalchemy import String, column, func, select, values
 from sqlalchemy.orm import Session
 
 from db import Order, OrderStatus, PaymentStatus

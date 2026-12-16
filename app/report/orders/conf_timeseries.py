@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from sqlalchemy import literal_column
 
 ReportConf = namedtuple(
-    "ReportConf", 
+    "ReportConf",
     ["date_trunc_field", "time_series_start", "time_series_step", "date_format_string"],
 )
 
@@ -27,4 +27,4 @@ REPORT_OPTIONS = {
         literal_column("INTERVAL '1 month'"),
         "%b-%Y",
     ),
-}   
+}

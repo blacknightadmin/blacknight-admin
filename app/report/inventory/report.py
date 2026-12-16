@@ -1,11 +1,11 @@
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
-from db import Order, OrderItem, OrderStatus, Product
 import db
+from db import Order, OrderItem, OrderStatus, Product
 
 LOW_STOCK_THRESHOLD = 5
 TOP_SELLING_WINDOW = timedelta(weeks=4)
@@ -34,7 +34,7 @@ def top_selling_products(session: Session):
         .where(Order.status == OrderStatus.Delivered)
     ).cte()
 
-    cutoff = datetime.now(timezone.utc) - TOP_SELLING_WINDOW
+    cutoff = datetime.now(UTC) - TOP_SELLING_WINDOW
     top_selling = (
         select(
             Product,
